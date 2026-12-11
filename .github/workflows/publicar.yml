@@ -1,0 +1,41 @@
+name: Publicar en GitHub Packages
+
+# Las versiones son fijas y GitHub Packages no deja republicar una versión:
+# se publica solo al crear un tag vX.Y.Z que coincida con <version> del pom.xml.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # setup-java genera un settings.xml con el server "github"
+      # (el mismo id que <distributionManagement> en el pom.xml).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+
+      - name: Verificar que el tag coincida con la versión del pom
+        run: |
+          VERSION=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "El tag $GITHUB_REF_NAME no coincide con la versión del pom ($VERSION)." >&2
+            exit 1
+          fi
+
+      - name: Compilar, probar y publicar
+        run: mvn -B deploy
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
